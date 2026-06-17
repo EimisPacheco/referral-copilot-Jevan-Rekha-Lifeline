@@ -117,30 +117,6 @@ databricks.yml          Asset Bundle: app + Lakebase + serving_endpoint resource
 app.yaml                Runtime command + env injection (valueFrom resources)
 ```
 
-## Data dictionary (`referral.*` in Lakebase)
-
-These descriptions are also stored as Postgres `COMMENT`s (see [`db/comments.sql`](db/comments.sql)), so they show in the Lakebase UI. Tables owned by the app Service Principal get their comments applied on deploy (`server/routes/referral/schema.ts`).
-
-| Table | Rows | Description |
-|---|--:|---|
-| `facility` | ~10k | Master record — one row per facility. What every search returns. |
-| `facility_capability` | 223k | Clinical capabilities (e.g. "dialysis unit"). Feeds embeddings + evidence. |
-| `facility_procedure` | 156k | Procedures offered (e.g. "CABG"). Feeds embeddings + evidence. |
-| `facility_specialty` | 118k | Medical specialties. Feeds embeddings + evidence. |
-| `facility_phone` | 40k | Phone numbers per facility (`is_official` flag). |
-| `facility_source_url` | 153k | Provenance — source URLs per fact. |
-| `facility_vec` | ~10k | 1024-d `pgvector` embeddings — the semantic search index. |
-| `facility_geo` | 9.9k | Runtime `geo_valid` filter + distance; search joins on this. |
-| `facility_validated` | 9.9k | Silver coordinate-validation audit (offline; syncs into `facility_geo`). |
-| `facility_verification` | 89 | Registry matches (PMJAY/NABH/HFR) → the **Verified** badge. |
-| `registry_stage` | 1.3k | Transient staging for the verification ETL (rebuilt each run). |
-| `pin_geo` | 20k | PIN → district/centroid lookup. **Deprecated** (wrong centroids); reference only. |
-| `conversation` | — | One row per chat session; archived to UC + purged on close/idle. |
-| `conversation_turn` | — | Chat messages; `results_json` snapshots returned facilities. |
-| `search_session` | — | Single-shot search log (analytics + retention sweep). |
-| `shortlist` / `shortlist_item` | — | Saved lists. **Dormant** — backed the removed "My referrals" UI. |
-| `usage_event` | — | One row per Model Serving call (real token usage) — the cost dashboard's source. |
-
 ## Local development
 
 Prereqs: Node 20+, the [Databricks CLI](https://docs.databricks.com/dev-tools/cli/), `psql`, and a workspace profile (`databricks auth login --profile <name>`).
@@ -193,12 +169,6 @@ The chat is the primary surface. A conversation lives in Lakebase (`referral.con
 2. **OpenStreetMap / Nominatim** (free, optional): geocode the address; the stored point must be within 15 km.
 
 The resulting `geo_valid` flag is what the search filters on — bad-coordinate facilities never appear, and they're excluded from origin geocoding too.
-
-## Registry verification
-
-`etl/verify_facilities.py` entity-resolves facilities against official registries (**PMJAY / HFR / NABH**) — fuzzy-matching on name + PIN/city — and writes matches to `referral.facility_verification`. When a result is matched, the UI shows a green **Verified** badge with the source (e.g. `PMJAY`). The thresholds (`PIN_THRESHOLD`, `CITY_THRESHOLD`) are tuned to avoid false positives.
-
-**Real source data, ingested from the official Govt. of Haryana AB-PMJAY portal.** `etl/ingest_pmjay_haryana.py` pulls the district-wise empanelled-hospital PDFs from <https://ayushmanbharat.haryana.gov.in/pm-jay/> (all 22 districts, **1,329 hospitals**) and writes them to `data/registry/pmjay_haryana.csv`. Running the verification pipeline against this plus the Patna/Jaipur seed (`data/registry/sample.csv`) currently verifies **89 facilities** (87 PMJAY + 2 NABH) — try **"hospital in Karnal"**, **"surgery in Faridabad"**, or **"dialysis in Patna"** to see the badge. Coverage grows by ingesting more states the same way (each state publishes the same district-PDF format).
 
 ## Guardrails (healthcare)
 

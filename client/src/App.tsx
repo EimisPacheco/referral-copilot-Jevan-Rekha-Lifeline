@@ -9,9 +9,10 @@ import {
   useIsMobile,
 } from '@databricks/appkit-ui/react';
 import { Menu } from 'lucide-react';
-import { ChatPage } from './pages/ChatPage';
+import { HomeSplit } from './pages/HomeSplit';
 import { ReferralSearchPage } from './pages/ReferralSearchPage';
 import { CostPage } from './pages/CostPage';
+import { SavedPage } from './pages/SavedPage';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
@@ -38,6 +39,9 @@ function NavLinks({ className, linkClass, onClick }: { className?: string; linkC
       <NavLink to="/search" className={linkClass} onClick={onClick}>
         Search
       </NavLink>
+      <NavLink to="/saved" className={linkClass} onClick={onClick}>
+        Saved
+      </NavLink>
       <NavLink to="/cost" className={linkClass} onClick={onClick}>
         Cost
       </NavLink>
@@ -57,9 +61,18 @@ function Layout() {
 
   return (
     <div className="h-screen h-dvh bg-background flex flex-col overflow-hidden">
-      <header className="bg-primary border-b border-primary px-4 md:px-6 py-3 flex items-center gap-4 shrink-0">
-        <h1 className="text-lg font-semibold text-primary-foreground">Jevan Rekha — Lifeline</h1>
-        <NavLinks className="hidden md:flex gap-1" linkClass={navLinkClass} />
+      <header
+        className="border-b px-4 md:px-6 py-2.5 flex items-center gap-4 shrink-0 shadow-sm"
+        style={{ background: 'linear-gradient(100deg, #b91c1c 0%, #dc2626 45%, #e11d48 100%)', borderColor: 'rgba(255,255,255,0.15)' }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="grid place-items-center h-8 w-8 rounded-xl bg-white/15 text-white text-lg shrink-0" aria-hidden>♥</span>
+          <div className="leading-tight min-w-0">
+            <h1 className="text-base md:text-lg font-bold text-white truncate">Jevan Rekha <span className="font-normal text-white/70">— Lifeline</span></h1>
+            <p className="text-[11px] text-white/75 hidden sm:block -mt-0.5">Find the right care, with honest evidence</p>
+          </div>
+        </div>
+        <NavLinks className="hidden md:flex gap-1 ml-2" linkClass={navLinkClass} />
         <div className="ml-auto md:hidden">
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <Button variant="ghost" size="icon" className="text-white hover:bg-white/15 hover:text-white" onClick={() => setMobileNavOpen(true)}>
@@ -87,8 +100,9 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { path: '/', element: <ChatPage /> },
+      { path: '/', element: <HomeSplit /> },
       { path: '/search', element: <ReferralSearchPage /> },
+      { path: '/saved', element: <SavedPage /> },
       { path: '/cost', element: <CostPage /> },
     ],
   },

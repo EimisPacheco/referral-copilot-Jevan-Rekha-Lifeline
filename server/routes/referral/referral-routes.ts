@@ -77,8 +77,10 @@ export async function setupReferralRoutes(appkit: AppKitWithLakebase): Promise<v
       const hasDevice = devLat != null && devLng != null;
       try {
         // 1. Translate-in + intent extraction (any language -> English need/place).
-        const { need, place, lang } = await parseIntent(appkit, q);
+        const { need, place, lang, count } = await parseIntent(appkit, q);
         const speechLocale = SPEECH_LOCALE[lang] ?? `${lang}-IN`;
+        // Honor an explicitly requested count ("top 3 dialysis") over the default.
+        const effLimit = count ? Math.min(Math.max(count, 1), 20) : limit;
         if (!need || (!place && !hasDevice)) {
           res.status(400).json({
             error: "Tell me a care need and a place, e.g. 'dialysis near Patna' / 'पटना के पास डायलिसिस'.",
@@ -92,7 +94,7 @@ export async function setupReferralRoutes(appkit: AppKitWithLakebase): Promise<v
           res.status(404).json({ error: `Couldn't find "${place}". Try a nearby city or a PIN code.`, need, place, lang });
           return;
         }
-        const rows = await semanticSearch(appkit, { need, lat: origin.lat, lng: origin.lng, radius, type, operator, limit });
+        const rows = await semanticSearch(appkit, { need, lat: origin.lat, lng: origin.lng, radius, type, operator, limit: effLimit });
 
         // 3. Localize-out: translate the summary + per-card evidence into the input language.
         const summaryEn = rows.length

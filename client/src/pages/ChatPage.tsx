@@ -1,8 +1,10 @@
 import { Card, CardContent, Button, Input } from '@databricks/appkit-ui/react';
 import { useEffect, useRef, useState } from 'react';
-import { Phone, ExternalLink, MapPin, Mic, Volume2, Send, RotateCcw, Sparkles, LocateFixed, Navigation, MessageCircle, BadgeCheck } from 'lucide-react';
+import { Phone, ExternalLink, MapPin, Mic, Volume2, Send, RotateCcw, Sparkles, LocateFixed, Navigation, MessageCircle, BadgeCheck, Star, Check, PhoneCall } from 'lucide-react';
 import { listenOnce, speak, sttSupported, ttsSupported } from '../lib/speech';
-import { FacilityMap } from '../components/FacilityMap';
+import { Map3D } from '../components/Map3D';
+import { VoiceAgent } from '../components/VoiceAgent';
+import { saveToShortlist } from '../lib/shortlist';
 
 // Read the device's GPS position (with the user's permission).
 function getDeviceLocation(): Promise<{ lat: number; lng: number }> {
@@ -92,18 +94,73 @@ const GREETING: ChatMessage = {
   text: 'Namaste 🙏 Tell me a care need and a city — type or speak, in any language. e.g. "dialysis near Patna" or "पटना के पास डायलिसिस".',
 };
 
+const SUGGESTIONS = [
+  'dialysis near Patna',
+  'emergency surgery near Mumbai',
+  'maternity hospital near Jaipur',
+  'cancer oncology near Delhi',
+  'NICU neonatal care near Ranchi',
+  'cardiology near Pune',
+];
+
 export function ChatPage() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [input, setInput] = useState('');
-  const [voiceLang, setVoiceLang] = useState('hi-IN');
+  const [voiceLang, setVoiceLang] = useState('en-IN');
   const [listening, setListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [operator, setOperator] = useState<'' | 'public' | 'private'>('');
+  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [sortMode, setSortMode] = useState<'near' | 'match'>('near');
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const startedRef = useRef(false);
   const threadRef = useRef<HTMLDivElement>(null);
+
+  // Is the OpenAI Realtime voice agent configured on the server?
+  useEffect(() => {
+    fetch('/api/config').then((r) => r.json())
+      .then((c: { voiceEnabled?: boolean }) => setVoiceEnabled(!!c.voiceEnabled))
+      .catch(() => undefined);
+  }, []);
+
+  // Append a search done by the voice agent into the thread as a normal result card set.
+  const pushVoiceResults = (data: {
+    summary?: string; results?: Result[]; origin?: Origin; lang?: string;
+    speechLocale?: string; interpretation?: string; emergency?: boolean;
+  }) => {
+    setMessages((m) => [
+      ...m,
+      {
+        id: nextMsgId(), role: 'assistant', text: data.summary ?? '',
+        results: data.results ?? [], origin: data.origin, lang: data.lang,
+        speechLocale: data.speechLocale, interpretation: data.interpretation, emergency: data.emergency,
+      },
+    ]);
+  };
+
+  // Results arrive in best-match (relevance) order. "Nearest" re-sorts the
+  // already-relevant set by distance — what a referrer usually wants.
+  const sortResults = (rs: Result[]): Result[] =>
+    sortMode === 'near'
+      ? [...rs].sort((a, b) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9))
+      : rs;
+
+  // Persist a facility to the user's shortlist (optimistic UI).
+  const saveCard = async (r: Result, idx: number) => {
+    setSaved((s) => new Set(s).add(r.facility_id));
+    try {
+      await saveToShortlist({
+        facility_id: r.facility_id, rank: idx + 1,
+        distance_km: r.distance_km, score: r.score, match_reason: r.match_reason,
+      });
+    } catch {
+      setSaved((s) => { const n = new Set(s); n.delete(r.facility_id); return n; });
+    }
+  };
 
   const startConversation = async (): Promise<string | null> => {
     try {
@@ -208,11 +265,17 @@ export function ChatPage() {
 
   return (
     <div className="max-w-3xl w-full mx-auto flex flex-col flex-1 min-h-0">
+      {voiceOpen && <VoiceAgent coords={coords} onResults={pushVoiceResults} onClose={() => setVoiceOpen(false)} />}
       <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
         <div className="min-w-0">
           <h2 className="text-xl sm:text-2xl font-bold text-foreground">Referral assistant</h2>
           <p className="text-muted-foreground text-sm hidden sm:block">Multi-turn — ask follow-ups like “what about Jaipur?”. Saved to the lakehouse when you finish.</p>
         </div>
+        {voiceEnabled && (
+          <Button size="sm" onClick={() => setVoiceOpen(true)} className="shrink-0" style={{ background: '#FF3621' }}>
+            <PhoneCall className="h-3.5 w-3.5 mr-1" /> <span className="hidden sm:inline">Talk</span>
+          </Button>
+        )}
         <Button variant="outline" size="sm" onClick={() => void newChat()} className="shrink-0">
           <RotateCcw className="h-3.5 w-3.5 mr-1" /> <span className="hidden sm:inline">End &amp; </span>New
         </Button>
@@ -261,9 +324,9 @@ export function ChatPage() {
               {m.results && m.results.length > 0 && (
                 <div className="mt-2 space-y-2">
                   {m.origin?.lat != null && m.origin.lng != null && (
-                    <FacilityMap
+                    <Map3D
                       origin={{ lat: m.origin.lat, lng: m.origin.lng, label: m.origin.label }}
-                      results={m.results}
+                      results={sortResults(m.results)}
                     />
                   )}
                   {m.origin && (
@@ -275,7 +338,7 @@ export function ChatPage() {
                       )}
                     </p>
                   )}
-                  {m.results.map((r, idx) => (
+                  {sortResults(m.results).map((r, idx) => (
                     <Card key={r.facility_id} className="shadow-sm">
                       <CardContent className="py-3 space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2">
@@ -308,6 +371,18 @@ export function ChatPage() {
                           )}
                         </p>
                         <div className="flex flex-wrap gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => void saveCard(r, idx)}
+                            disabled={saved.has(r.facility_id)}
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              saved.has(r.facility_id) ? 'text-green-600' : 'text-primary hover:underline underline-offset-4'
+                            }`}
+                          >
+                            {saved.has(r.facility_id)
+                              ? <><Check className="h-3 w-3" />Saved</>
+                              : <><Star className="h-3 w-3" />Save</>}
+                          </button>
                           <a href={directionsUrl(r)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-4">
                             <Navigation className="h-3 w-3" />Directions
                           </a>
@@ -333,7 +408,30 @@ export function ChatPage() {
             </div>
           </div>
         ))}
-        {loading && <div className="text-sm text-muted-foreground px-4">…searching</div>}
+        {messages.length === 1 && !loading && (
+          <div className="px-1 pt-2">
+            <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
+              <Sparkles className="h-3.5 w-3.5 text-primary" /> Try one of these
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => void send(s)}
+                  className="text-xs rounded-full border bg-card px-3 py-1.5 text-foreground/80 hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors shadow-sm"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {loading && (
+          <div className="text-sm text-muted-foreground px-4 flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" /> searching the lakehouse…
+          </div>
+        )}
       </div>
 
       <form
@@ -373,6 +471,16 @@ export function ChatPage() {
             <option key={l.code} value={l.code}>{l.label}</option>
           ))}
         </select>
+        <div className="ml-auto inline-flex rounded-md border overflow-hidden text-xs" title="Sort results">
+          <button type="button" onClick={() => setSortMode('near')}
+            className={`px-2.5 py-1.5 ${sortMode === 'near' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+            Nearest
+          </button>
+          <button type="button" onClick={() => setSortMode('match')}
+            className={`px-2.5 py-1.5 ${sortMode === 'match' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+            Best match
+          </button>
+        </div>
         </div>
         <div className="flex items-end gap-2">
         <div className="relative flex-1">

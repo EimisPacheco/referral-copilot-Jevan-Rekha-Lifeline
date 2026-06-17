@@ -74,10 +74,27 @@ function extractJson<T>(s: string): T {
 }
 
 const SYS_PARSE = `You convert a patient's health-facility search message (in ANY language) into JSON.
-Output ONLY compact JSON: {"need":"<care need in English>","place":"<city/place name in English>","lang":"<ISO 639-1 code of the input language>"}.
+Output ONLY compact JSON: {"need":"<care need in English>","place":"<city/place name in English>","lang":"<ISO 639-1 code of the input language>","count":<number of facilities the user explicitly asked for, or null>}.
 Translate and transliterate place names to their common English spelling.
+For "count": only set a number when the user explicitly requests a quantity (e.g. "top 3"->3, "show me 5 hospitals"->5, "top three"->3); otherwise use null.
 You may be given the PREVIOUS need/place as context — if the new message omits the need or the place (e.g. "what about Jaipur?" or "any cheaper options?"), inherit the missing value from the context.
 If no place is known, use "" for place. No prose, no markdown.`;
+
+// Extract an explicitly-requested result count from plain text ("top 3", "5 best").
+// Runs on every parse path so English counts work even when the LLM is skipped/down.
+// Returns an integer 1–20, or null.
+function requestedCount(q: string): number | null {
+  const m = /\btop\s+(\d{1,2})\b/i.exec(q) ?? /\b(\d{1,2})\s+(?:best|top|closest|nearest)\b/i.exec(q);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+}
+
+// Clamp a model-provided count to a sane integer 1–20, else null.
+function clampCount(v: unknown): number | null {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+}
 
 // Translate-in + intent extraction. Pure-English "<need> near <place>" with no
 // conversation context skips the LLM; follow-ups always use the LLM so references
@@ -86,10 +103,10 @@ export async function parseIntent(
   appkit: AppKitWithLakebase,
   q: string,
   ctx?: { need?: string; place?: string },
-): Promise<{ need: string; place: string; lang: string }> {
+): Promise<{ need: string; place: string; lang: string; count: number | null }> {
   const ascii = [...q].every((c) => c.charCodeAt(0) < 128);
   const m = q.match(/^\s*(.+?)\s+near\s+(.+?)\s*$/i);
-  if (!ctx && ascii && m) return { need: m[1].trim(), place: m[2].trim(), lang: 'en' };
+  if (!ctx && ascii && m) return { need: m[1].trim(), place: m[2].trim(), lang: 'en', count: requestedCount(q) };
   // Only inherit a previous place that's an actual name — never a PIN/number,
   // which the model would otherwise try to "fix" into a random city.
   const ctxPlace = ctx?.place && !/^\d+$/.test(ctx.place.trim()) ? ctx.place : '';
@@ -99,17 +116,18 @@ export async function parseIntent(
       { role: 'system', content: SYS_PARSE },
       { role: 'user', content: `${ctxLine}Message: ${q}` },
     ], 120);
-    const j = extractJson<{ need?: string; place?: string; lang?: string }>(content);
+    const j = extractJson<{ need?: string; place?: string; lang?: string; count?: unknown }>(content);
     return {
       need: String(j.need ?? '').trim().slice(0, 120),
       place: String(j.place ?? '').trim().slice(0, 80),
       lang: (String(j.lang ?? 'en').trim() || 'en').toLowerCase().slice(0, 2),
+      count: clampCount(j.count) ?? requestedCount(q),
     };
   } catch {
     // Graceful degradation: if the LLM is down/rate-limited, fall back to the
     // English regex, else treat the whole text as the need (place comes from ctx).
-    if (m) return { need: m[1].trim(), place: m[2].trim(), lang: 'en' };
-    return { need: q.trim().slice(0, 120), place: ctxPlace, lang: 'en' };
+    if (m) return { need: m[1].trim(), place: m[2].trim(), lang: 'en', count: requestedCount(q) };
+    return { need: q.trim().slice(0, 120), place: ctxPlace, lang: 'en', count: requestedCount(q) };
   }
 }
 

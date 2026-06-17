@@ -10,3 +10,13 @@ env:
   # Chat LLM for translate-in / localize-out (multilingual).
   - name: LLM_ENDPOINT
     valueFrom: llm
+  # Browser Google Maps key for the Photorealistic 3D map (referrer-restrict for prod).
+  - name: GOOGLE_MAPS_API_KEY
+    value: ''
+  # OpenAI Realtime voice agent (server-side only — mints short-lived ephemeral keys
+  # for the browser's WebRTC session). PASTE YOUR OPENAI KEY BELOW to enable "Talk".
+  - name: OPENAI_API_KEY
+    value: ''
+  # Optional: override the Realtime model (defaults to gpt-realtime in code).
+  - name: OPENAI_REALTIME_MODEL
+    value: gpt-realtime

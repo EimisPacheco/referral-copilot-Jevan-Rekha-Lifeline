@@ -4,6 +4,16 @@
    (the chat needs to size to the device without a magic h-[calc(...)] number). */
 html, body, #root { height: 100%; }
 
+/* Lock to the designed light "Lifeline" theme (the dark vars were unfinished,
+   so OS dark mode fell back to bland gray). Soft warm canvas + subtle depth. */
+html { color-scheme: light; }
+body {
+  background:
+    radial-gradient(1100px 600px at 100% -10%, oklch(0.957 0.03 17 / 0.55), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, oklch(0.965 0.02 200 / 0.5), transparent 55%),
+    oklch(0.992 0.004 60);
+}
+
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -46,6 +56,32 @@ html, body, #root { height: 100%; }
   --sidebar-ring: oklch(0.577 0.245 27.325);
 }
 
+/* Keep the branded light palette even when the OS is in dark mode. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.141 0.005 285.823);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.141 0.005 285.823);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.141 0.005 285.823);
+    --primary: oklch(0.577 0.245 27.325);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.969 0.015 12.422);
+    --secondary-foreground: oklch(0.505 0.213 27.518);
+    --muted: oklch(0.969 0.015 12.422);
+    --muted-foreground: oklch(0.552 0.016 285.938);
+    --accent: oklch(0.969 0.015 12.422);
+    --accent-foreground: oklch(0.505 0.213 27.518);
+    --destructive: oklch(0.505 0.213 27.518);
+    --destructive-foreground: oklch(1 0 0);
+    --border: oklch(0.92 0.012 12.422);
+    --input: oklch(0.92 0.012 12.422);
+    --ring: oklch(0.577 0.245 27.325);
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     /* --background: oklch(0.141 0.005 285.823);
@@ -84,5 +120,34 @@ html, body, #root { height: 100%; }
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.552 0.016 285.938); */
+  }
+}
+
+/* ============================================================
+   FORCE the branded light "Lifeline" theme (bulletproof).
+   AppKit ships an @media(prefers-color-scheme: dark) block; we
+   override it last + with !important so OS dark mode can't win.
+   ============================================================ */
+html { color-scheme: light !important; }
+@media (prefers-color-scheme: dark) {
+  :root, .dark {
+    color-scheme: light !important;
+    --background: oklch(1 0 0) !important;
+    --foreground: oklch(0.141 0.005 285.823) !important;
+    --card: oklch(1 0 0) !important;
+    --card-foreground: oklch(0.141 0.005 285.823) !important;
+    --popover: oklch(1 0 0) !important;
+    --popover-foreground: oklch(0.141 0.005 285.823) !important;
+    --primary: oklch(0.577 0.245 27.325) !important;
+    --primary-foreground: oklch(1 0 0) !important;
+    --secondary: oklch(0.969 0.015 12.422) !important;
+    --secondary-foreground: oklch(0.505 0.213 27.518) !important;
+    --muted: oklch(0.969 0.015 12.422) !important;
+    --muted-foreground: oklch(0.552 0.016 285.938) !important;
+    --accent: oklch(0.969 0.015 12.422) !important;
+    --accent-foreground: oklch(0.505 0.213 27.518) !important;
+    --border: oklch(0.92 0.012 12.422) !important;
+    --input: oklch(0.92 0.012 12.422) !important;
+    --ring: oklch(0.577 0.245 27.325) !important;
   }
 }

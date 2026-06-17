@@ -155,8 +155,10 @@ export function setupConversationRoutes(appkit: AppKitWithLakebase): void {
           ? { need: asText(last.rows[0].parsed_need), place: asText(last.rows[0].parsed_place) }
           : undefined;
 
-        const { need, place, lang } = await parseIntent(appkit, text, ctx);
+        const { need, place, lang, count } = await parseIntent(appkit, text, ctx);
         const speechLocale = SPEECH_LOCALE[lang] ?? `${lang}-IN`;
+        // Honor an explicitly requested count ("top 3") over the client default.
+        const effLimit = count ? Math.min(Math.max(count, 1), 20) : limit;
 
         const nextNo = await appkit.lakebase.query(
           `SELECT coalesce(max(turn_no),0) AS n FROM referral.conversation_turn WHERE conversation_id=$1`,
@@ -197,7 +199,7 @@ export function setupConversationRoutes(appkit: AppKitWithLakebase): void {
           return;
         }
 
-        const rows = await semanticSearch(appkit, { need, lat: origin.lat, lng: origin.lng, radius, limit, operator });
+        const rows = await semanticSearch(appkit, { need, lat: origin.lat, lng: origin.lng, radius, limit: effLimit, operator });
         const summaryEn = rows.length
           ? `${rows.length} ${rows.length === 1 ? 'facility' : 'facilities'} found for ${need} near ${origin.label}.`
           : `No facilities found for ${need} near ${origin.label}.`;
